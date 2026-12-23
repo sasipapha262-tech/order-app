@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>บ้านอบอุ่น เบเกอรี่ - สั่งซื้อสินค้า</title>
+<style>
+/* สีของ Mockup */
+:root{--main:#0F6B5C;--soft:#E0F0EC;--bg:#F3F6F5;--card:#FFFFFF;--line:#C9D5D2;--text:#17211F;--muted:#52625F;--sale:#FFF4E0;--saletext:#8A4200}
+/* โหมด Wireframe: เปลี่ยนเป็นขาว-ดำ */
+body.wire{--main:#111111;--soft:#E5E5E5;--bg:#FFFFFF;--line:#111111;--text:#111111;--muted:#555555;--sale:#FFFFFF;--saletext:#111111}
+
+*{box-sizing:border-box}
+body{margin:0;background:#DDE3E2;font-family:'IBM Plex Sans Thai',system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px}
+.phone{width:390px;max-width:100%;height:844px;background:var(--bg);color:var(--text);display:flex;flex-direction:column;overflow:hidden}
+header{background:var(--main);color:#fff;padding:18px 20px}
+header h1{margin:0;font-size:21px}
+main{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+main>*{flex:none}
+footer{background:var(--card);border-top:1px solid var(--line);padding:12px 16px 18px;display:flex;gap:10px;align-items:center}
+h2{margin:0;font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.sale{background:var(--sale)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;line-height:26px;font-size:14px}
+.muted{color:var(--muted);font-size:12px}
+button{font:inherit;min-height:44px;min-width:36px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);cursor:pointer}
+button.primary{flex:1;background:var(--main);color:#fff;border:0;font-weight:700;min-height:52px}
+button.choice{flex:1}
+button.choice.on{border:2px solid var(--main);background:var(--soft);font-weight:700}
+button:disabled{opacity:.4}
+input.qty{width:40px;height:44px;text-align:center;font-size:16px;border:1px solid var(--line);border-radius:10px}
+textarea{width:100%;font:inherit;border:1px solid var(--line);border-radius:10px;padding:8px}
+.code{text-align:center;border:2px dashed var(--main);border-radius:14px;padding:12px;font-size:26px;font-weight:700}
+</style>
+</head>
+<body>
+<label><input type="checkbox" onchange="document.body.classList.toggle('wire', this.checked)"> แสดงแบบ Wireframe (ขาว-ดำ)</label>
+<div class="phone" id="app"></div>
+
+<script>
+// ===== ข้อมูลสินค้าและเงื่อนไข (แก้ตรงนี้ได้) =====
+const PRODUCTS = [
+  { name: 'คุกกี้เนยสด',     unit: 'กล่อง 12 ชิ้น', price: 120 },
+  { name: 'บราวนี่หน้าฟิล์ม', unit: 'กล่อง 9 ชิ้น',  price: 150 },
+  { name: 'ครัวซองต์เนยแท้',  unit: 'ต่อชิ้น',       price: 65 },
+  { name: 'เค้กกล้วยหอม',     unit: 'ต่อแถว',        price: 180 }
+];
+const TIERS = [{ min: 1000, percent: 10 }, { min: 500, percent: 5 }]; // เรียงจากมากไปน้อย
+const SHIPPING_FEE = 50, FREE_SHIPPING_AT = 1000, DEPOSIT_RATE = 0.5;
+
+// ===== สถานะของแอป =====
+const state = { step: 1, qty: [0, 0, 0, 0], ship: false, address: '', orderId: '' };
+
+const baht = n => '฿' + n.toLocaleString('en-US');
+
+function calc() {
+  const sub = PRODUCTS.reduce((sum, p, i) => sum + p.price * state.qty[i], 0);
+  const percent = TIERS.find(t => sub >= t.min)?.percent ?? 0;
+  const discount = Math.round(sub * percent / 100);
+  const fee = state.ship && sub < FREE_SHIPPING_AT ? SHIPPING_FEE : 0;
+  const total = sub - discount + fee;
+  const deposit = Math.ceil(total * DEPOSIT_RATE);
+  return { sub, percent, discount, fee, total, deposit, balance: total - deposit };
+}
+
+// ===== การทำงานของปุ่ม =====
+function setQty(i, value) {
+  state.qty[i] = Math.max(0, Math.min(99, parseInt(value, 10) || 0));
+  render();
+}
+function setShip(value) { state.ship = value; render(); }
+function go(step) {
+  if (step === 2 && calc().sub === 0) return;
+  if (step === 3) {
+    if (state.ship && !state.address.trim()) { alert('กรุณากรอกที่อยู่จัดส่ง'); return; }
+    const d = new Date();
+    const date = String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+    state.orderId = 'BK-' + date + '-' + String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+  }
+  state.step = step;
+  render();
+}
+function restart() { state.qty = [0, 0, 0, 0]; state.ship = false; state.address = ''; go(1); }
+
+const row = (a, b) => `<div class="row"><span>${a}</span><span>${b}</span></div>`;
+const header = title => `<header><h1>${title}</h1></header>`;
+
+// ===== หน้า 1: Order Form =====
+function orderPage(c) {
+  return header('สั่งซื้อสินค้า') + `<main>
+    <h2>เลือกสินค้าและจำนวน</h2>
+    ${PRODUCTS.map((p, i) => `
+      <div class="card row">
+        <div><b>${p.name}</b><div class="muted">${p.unit}</div><b>${baht(p.price)}</b></div>
+        <div>
+          <button aria-label="ลด ${p.name}" onclick="setQty(${i}, ${state.qty[i] - 1})">−</button>
+          <input class="qty" inputmode="numeric" aria-label="จำนวน ${p.name}" value="${state.qty[i]}" onchange="setQty(${i}, this.value)">
+          <button aria-label="เพิ่ม ${p.name}" onclick="setQty(${i}, ${state.qty[i] + 1})">+</button>
+        </div>
+      </div>`).join('')}
+    <h2>วิธีรับสินค้า</h2>
+    <div class="row">
+      <button class="choice ${state.ship ? '' : 'on'}" onclick="setShip(false)">รับที่จุดจำหน่าย</button>
+      <button class="choice ${state.ship ? 'on' : ''}" onclick="setShip(true)">จัดส่ง</button>
+    </div>
+    ${state.ship ? `<textarea rows="2" aria-label="ที่อยู่จัดส่ง" placeholder="ที่อยู่จัดส่ง" oninput="state.address = this.value"></textarea>` : ''}
+  </main>
+  <footer>
+    <div><div class="muted">ยอดรวม</div><b>${baht(c.sub)}</b></div>
+    <button class="primary" ${c.sub ? '' : 'disabled'} onclick="go(2)">ดูสรุปยอด</button>
+  </footer>`;
+}
+
+// ===== หน้า 2: Summary & Payment =====
+function summaryPage(c) {
+  return header('สรุปยอดและชำระเงิน') + `<main>
+    <div class="card"><h2>รายการสั่งซื้อ</h2>
+      ${PRODUCTS.map((p, i) => state.qty[i] ? row(`${p.name} × ${state.qty[i]}`, baht(p.price * state.qty[i])) : '').join('')}
+    </div>
+    <div class="card sale"><h2>เงื่อนไขส่วนลด</h2>
+      ${[...TIERS].reverse().map(t => row(`ครบ ${baht(t.min)} ลด ${t.percent}%`, c.percent === t.percent ? '✓ ใช้อยู่' : c.sub >= t.min ? 'ผ่านแล้ว' : 'ยังไม่ถึง')).join('')}
+    </div>
+    <div class="card">
+      ${row('ยอดรวมสินค้า', baht(c.sub))}
+      ${row(`ส่วนลด ${c.percent}%`, '−' + baht(c.discount))}
+      ${row('ค่าจัดส่ง', c.fee ? baht(c.fee) : 'ฟรี')}
+      ${row('<b>ยอดสุทธิ</b>', '<b>' + baht(c.total) + '</b>')}
+      ${row('<b>มัดจำ (จ่ายตอนนี้)</b>', '<b>' + baht(c.deposit) + '</b>')}
+      ${row('ยอดคงเหลือ', baht(c.balance))}
+    </div>
+  </main>
+  <footer>
+    <button onclick="go(1)">แก้ไข</button>
+    <button class="primary" onclick="go(3)">ยืนยันสั่งซื้อ</button>
+  </footer>`;
+}
+
+// ===== หน้า 3: Confirmation =====
+function confirmPage(c) {
+  return header('ยืนยันคำสั่งซื้อ') + `<main>
+    <h2>รับคำสั่งซื้อแล้ว</h2>
+    <div class="muted">รหัสคำสั่งซื้อ</div>
+    <div class="code">${state.orderId}</div>
+    <div class="card">${row('สถานะ', '<b>รอชำระมัดจำ</b>')}${row('วิธีรับ', state.ship ? 'จัดส่ง' : 'รับที่จุดจำหน่าย')}</div>
+    <div class="card">${row('ยอดสุทธิ', baht(c.total))}${row('มัดจำ', baht(c.deposit))}${row('ยอดคงเหลือ', baht(c.balance))}</div>
+  </main>
+  <footer><button class="primary" onclick="restart()">สั่งซื้อใหม่</button></footer>`;
+}
+
+function render() {
+  const pages = { 1: orderPage, 2: summaryPage, 3: confirmPage };
+  document.getElementById('app').innerHTML = pages[state.step](calc());
+}
+render();
+</script>
+</body>
+</html>
